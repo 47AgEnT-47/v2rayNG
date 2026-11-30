@@ -1,6 +1,7 @@
 package com.v2ray.ang.service
 
 import android.content.Context
+import com.google.gson.JsonParser
 import com.v2ray.ang.core.CoreConfigManager
 import com.v2ray.ang.core.CoreNativeManager
 import com.v2ray.ang.dto.RealPingEvent
@@ -26,11 +27,64 @@ import java.util.concurrent.atomic.AtomicInteger
 internal object RealPingExecutionLimiter {
     private val customConfigMutex = Mutex()
 
-    suspend fun <T> run(configType: EConfigType, block: () -> T): T {
+    /**
+     * Проверяет, соответствует ли JSON структуре WARP + VLESS из warp_tool.py:
+     * outbounds[0]: protocol == "vless", tag == "proxy-out", есть dialerProxy
+     * outbounds[1]: protocol == "wireguard", tag == dialerProxy
+     * outbounds[2] (опционально): protocol == "freedom", settings.noises
+     */
+    fun isWarpVlessTemplate(rawJson: String): Boolean {
+        return try {
+            val root = JsonParser.parseString(rawJson).asJsonObject
+            val outbounds = root.getAsJsonArray("outbounds") ?: return false
+            if (outbounds.size() !in 2..3) return false
+
+            val first = outbounds[0].asJsonObject
+            if (first.get("protocol")?.asString != "vless") return false
+            if (first.get("tag")?.asString != "proxy-out") return false
+
+            val dialerProxy = first.getAsJsonObject("streamSettings")
+                ?.getAsJsonObject("sockopt")
+                ?.get("dialerProxy")?.asString
+            if (dialerProxy.isNullOrEmpty()) return false
+
+            val second = outbounds[1].asJsonObject
+            if (second.get("protocol")?.asString != "wireguard") return false
+            if (second.get("tag")?.asString != dialerProxy) return false
+
+            if (outbounds.size() == 3) {
+                val third = outbounds[2].asJsonObject
+                if (third.get("protocol")?.asString != "freedom") return false
+                val hasNoises = third.getAsJsonObject("settings")?.has("noises") == true
+                if (!hasNoises) return false
+            }
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Убирает inbounds/dns/routing для безопасного параллельного замера в Libv2ray,
+     * не изменяя сам сохранённый профиль.
+     */
+    fun stripInboundsForParallelTest(rawJson: String): String {
+        return try {
+            val root = JsonParser.parseString(rawJson).asJsonObject
+            root.remove("inbounds")
+            root.remove("dns")
+            root.remove("routing")
+            root.toString()
+        } catch (_: Throwable) {
+            rawJson
+        }
+    }
+
+    suspend fun <T> run(configType: EConfigType, isParallelCustom: Boolean, block: () -> T): T {
         // Custom profiles bypass speed-test trimming and start complete Xray configs.
         // Parallel teardown can abort the native probe process, so serialize their
-        // JNI measurements globally across batches.
-        return if (configType == EConfigType.CUSTOM) {
+        // JNI measurements globally across batches, except verified WARP+VLESS templates.
+        return if (configType == EConfigType.CUSTOM && !isParallelCustom) {
             customConfigMutex.withLock { block() }
         } else {
             block()
@@ -127,8 +181,18 @@ class RealPingWorkerService(
         if (!configResult.status) {
             return retFailure
         }
-        return RealPingExecutionLimiter.run(config.configType) {
-            CoreNativeManager.measureOutboundDelay(configResult.content, SettingsManager.getDelayTestUrl())
+
+        val isWarpCustom = config.configType == EConfigType.CUSTOM &&
+            RealPingExecutionLimiter.isWarpVlessTemplate(configResult.content)
+
+        val testContent = if (isWarpCustom) {
+            RealPingExecutionLimiter.stripInboundsForParallelTest(configResult.content)
+        } else {
+            configResult.content
+        }
+
+        return RealPingExecutionLimiter.run(config.configType, isWarpCustom) {
+            CoreNativeManager.measureOutboundDelay(testContent, SettingsManager.getDelayTestUrl())
         }
     }
 
