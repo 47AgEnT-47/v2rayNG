@@ -1,9 +1,7 @@
 package com.v2ray.ang.handler
 
-import com.v2ray.ang.dto.V2rayConfig
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
-import com.v2ray.ang.util.JsonUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -19,32 +17,52 @@ object ProfileGeolocator {
 
     data class GeoInfo(val country: String, val city: String, val cc: String)
 
-    private fun isWarpProfile(profile: ProfileItem): Boolean {
+    private fun isWarpProfile(guid: String, profile: ProfileItem): Boolean {
         if (profile.configType == EConfigType.WIREGUARD) return true
         if (profile.remarks.contains("[WARP]", ignoreCase = true)) return true
         if (profile.configType == EConfigType.CUSTOM) {
-            val rawJson = MmkvManager.decodeServerRaw(profile.guid) ?: return false
-            val config = JsonUtil.fromJson(rawJson, V2rayConfig::class.java) ?: return false
-            return config.outbounds.any { it.protocol.equals("wireguard", ignoreCase = true) }
+            val rawJson = MmkvManager.decodeServerRaw(guid) ?: return false
+            val outbounds = JSONObject(rawJson).optJSONArray("outbounds") ?: return false
+            for (i in 0 until outbounds.length()) {
+                val protocol = outbounds.optJSONObject(i)?.optString("protocol") ?: continue
+                if (protocol.equals("wireguard", ignoreCase = true)) return true
+            }
         }
         return false
     }
 
-    private fun extractServerAddress(profile: ProfileItem): String? {
+    private fun extractServerAddress(guid: String, profile: ProfileItem): String? {
         if (!profile.server.isNullOrBlank()) return profile.server
         if (profile.configType == EConfigType.CUSTOM) {
-            val rawJson = MmkvManager.decodeServerRaw(profile.guid) ?: return null
-            val config = JsonUtil.fromJson(rawJson, V2rayConfig::class.java) ?: return null
+            val rawJson = MmkvManager.decodeServerRaw(guid) ?: return null
+            val outbounds = JSONObject(rawJson).optJSONArray("outbounds") ?: return null
             val proxyProtocols = setOf("vless", "vmess", "trojan", "shadowsocks", "hysteria2", "tuic")
-            val mainOutbound = config.outbounds.firstOrNull {
-                it.protocol.lowercase() in proxyProtocols
-            } ?: config.outbounds.firstOrNull {
-                it.protocol.equals("wireguard", ignoreCase = true)
-            } ?: return null
 
-            return mainOutbound.settings?.vnext?.firstOrNull()?.address
-                ?: mainOutbound.settings?.servers?.firstOrNull()?.address
-                ?: mainOutbound.settings?.peers?.firstOrNull()?.endpoint?.substringBeforeLast(":")
+            var selectedOutbound: JSONObject? = null
+            for (i in 0 until outbounds.length()) {
+                val ob = outbounds.optJSONObject(i) ?: continue
+                if (ob.optString("protocol").lowercase() in proxyProtocols) {
+                    selectedOutbound = ob
+                    break
+                }
+            }
+            if (selectedOutbound == null) {
+                for (i in 0 until outbounds.length()) {
+                    val ob = outbounds.optJSONObject(i) ?: continue
+                    if (ob.optString("protocol").equals("wireguard", ignoreCase = true)) {
+                        selectedOutbound = ob
+                        break
+                    }
+                }
+            }
+
+            val settings = selectedOutbound?.optJSONObject("settings") ?: return null
+            settings.optJSONArray("vnext")?.optJSONObject(0)?.optString("address")
+                ?.takeIf { it.isNotBlank() }?.let { return it }
+            settings.optJSONArray("servers")?.optJSONObject(0)?.optString("address")
+                ?.takeIf { it.isNotBlank() }?.let { return it }
+            settings.optJSONArray("peers")?.optJSONObject(0)?.optString("endpoint")
+                ?.substringBeforeLast(":")?.takeIf { it.isNotBlank() }?.let { return it }
         }
         return null
     }
@@ -100,7 +118,7 @@ object ProfileGeolocator {
             MmkvManager.decodeServerConfig(guid)?.let { guid to it }
         }
 
-        val addrToIp = profiles.mapNotNull { (_, p) -> extractServerAddress(p) }
+        val addrToIp = profiles.mapNotNull { (guid, p) -> extractServerAddress(guid, p) }
             .distinct()
             .map { addr ->
                 async {
@@ -125,10 +143,10 @@ object ProfileGeolocator {
 
         var updatedCount = 0
         for ((guid, profile) in profiles) {
-            val addr = extractServerAddress(profile) ?: continue
+            val addr = extractServerAddress(guid, profile) ?: continue
             val ip = addrToIp[addr] ?: continue
             val geo = ipToGeo[ip]
-            val isWarp = isWarpProfile(profile)
+            val isWarp = isWarpProfile(guid, profile)
 
             profile.remarks = formatRemark(geo, isWarp)
             MmkvManager.encodeServerConfig(guid, profile)
