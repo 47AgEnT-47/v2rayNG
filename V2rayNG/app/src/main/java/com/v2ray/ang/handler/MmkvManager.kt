@@ -539,9 +539,14 @@ object MmkvManager {
      */
     fun removeInvalidServer(guid: String): Int {
         var count = 0
+        val maxDelay = SettingsManager.getRemoveInvalidMaxDelay()
+        val isInvalid: (Long) -> Boolean = { delay ->
+            delay < 0L || (maxDelay > 0L && delay > maxDelay)
+        }
+
         if (guid.isNotEmpty()) {
             decodeServerAffiliationInfo(guid)?.let { aff ->
-                if (aff.testDelayMillis < 0L) {
+                if (isInvalid(aff.testDelayMillis)) {
                     removeServer(guid)
                     count++
                 }
@@ -549,7 +554,7 @@ object MmkvManager {
         } else {
             serverAffStorage.allKeys()?.forEach { key ->
                 decodeServerAffiliationInfo(key)?.let { aff ->
-                    if (aff.testDelayMillis < 0L) {
+                    if (isInvalid(aff.testDelayMillis)) {
                         removeServer(key)
                         count++
                     }
