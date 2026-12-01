@@ -594,4 +594,5 @@
     <string name="action_more">More</string>
     <string name="action_clear">Clear</string>
     <string name="connection_connected_tv">Connected</string>
+    <string name="title_pref_remove_invalid_max_delay">Max delay for removing invalid (ms)</string>
 </resources>
