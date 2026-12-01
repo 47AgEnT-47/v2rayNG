@@ -65,6 +65,42 @@ internal object RealPingExecutionLimiter {
     }
 
     /**
+     * Проверяет, соответствует ли JSON структуре чистого WARP-шаблона:
+     * outbounds[0]: protocol == "wireguard"
+     * Если указан dialerProxy — outbounds[1] должен совпадать по tag и иметь protocol == "freedom"
+     * Остальные outbounds (если есть) — только служебные freedom/blackhole
+     */
+    fun isWarpOnlyTemplate(rawJson: String): Boolean {
+        return try {
+            val root = JsonParser.parseString(rawJson).asJsonObject
+            val outbounds = root.getAsJsonArray("outbounds") ?: return false
+            if (outbounds.size() !in 1..3) return false
+
+            val first = outbounds[0].asJsonObject
+            if (first.get("protocol")?.asString != "wireguard") return false
+
+            val dialerProxy = first.getAsJsonObject("streamSettings")
+                ?.getAsJsonObject("sockopt")
+                ?.get("dialerProxy")?.asString
+
+            if (!dialerProxy.isNullOrEmpty()) {
+                if (outbounds.size() < 2) return false
+                val second = outbounds[1].asJsonObject
+                if (second.get("tag")?.asString != dialerProxy) return false
+                if (second.get("protocol")?.asString != "freedom") return false
+            }
+
+            for (i in 1 until outbounds.size()) {
+                val proto = outbounds[i].asJsonObject.get("protocol")?.asString
+                if (proto != "freedom" && proto != "blackhole") return false
+            }
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
      * Убирает inbounds/dns/routing для безопасного параллельного замера в Libv2ray,
      * не изменяя сам сохранённый профиль.
      */
@@ -83,7 +119,7 @@ internal object RealPingExecutionLimiter {
     suspend fun <T> run(configType: EConfigType, isParallelCustom: Boolean, block: () -> T): T {
         // Custom profiles bypass speed-test trimming and start complete Xray configs.
         // Parallel teardown can abort the native probe process, so serialize their
-        // JNI measurements globally across batches, except verified WARP+VLESS templates.
+        // JNI measurements globally across batches, except verified WARP / WARP+VLESS templates.
         return if (configType == EConfigType.CUSTOM && !isParallelCustom) {
             customConfigMutex.withLock { block() }
         } else {
@@ -183,7 +219,8 @@ class RealPingWorkerService(
         }
 
         val isWarpCustom = config.configType == EConfigType.CUSTOM &&
-            RealPingExecutionLimiter.isWarpVlessTemplate(configResult.content)
+            (RealPingExecutionLimiter.isWarpVlessTemplate(configResult.content) ||
+             RealPingExecutionLimiter.isWarpOnlyTemplate(configResult.content))
 
         val testContent = if (isWarpCustom) {
             RealPingExecutionLimiter.stripInboundsForParallelTest(configResult.content)
