@@ -93,7 +93,7 @@ object ProfileGeolocator {
 
     private suspend fun fetchGeo(ip: String): GeoInfo? = withContext(Dispatchers.IO) {
         try {
-            val conn = (URL("https://ipwho.is").openConnection() as HttpURLConnection).apply {
+            val conn = (URL("https://ipwho.is/$ip").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8000
                 readTimeout = 8000
                 setRequestProperty("User-Agent", "Mozilla/5.0")
