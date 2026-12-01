@@ -33,6 +33,7 @@ import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SubscriptionUpdater
+import com.v2ray.ang.handler.ProfileGeolocator
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainServiceEvent
@@ -387,6 +388,7 @@ class MainViewModel(
             MainAction.RemoveDuplicateServers -> removeDuplicateServerAsync()
             MainAction.RemoveInvalidServers -> removeInvalidServerAsync()
             MainAction.SortByTestResults -> sortByTestResultsAsync()
+            MainAction.GeolocateAllServers -> geolocateAllServersAsync()
             MainAction.UpdateSubscriptions -> updateSubscriptions()
             is MainAction.UpdateGroupSubscription -> updateSubscriptions(action.groupId)
             MainAction.ExportAll -> exportAllAsync()
@@ -799,6 +801,20 @@ class MainViewModel(
                     toastError(R.string.toast_failure)
                 }
             }
+        }
+    }
+
+    private fun geolocateAllServersAsync() {
+        val guids = currentServers().map { it.guid }
+        if (guids.isEmpty()) return
+
+        launchLoading {
+            val count = withContext(ioDispatcher) {
+                ProfileGeolocator.geolocateProfiles(guids)
+            }
+            cacheMutex.withLock { groupDataCache.clear() }
+            setupGroupTab(forceRefresh = true)
+            toast(getString(R.string.title_geolocate_count, count))
         }
     }
 
