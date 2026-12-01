@@ -673,12 +673,6 @@ fun SettingsScreen(
                     onValueChanged = { realPingConcurrency = it }
                 )
                 SettingsEditItem(
-                    title = stringResource(R.string.title_pref_real_ping_concurrency),
-                    value = realPingConcurrency,
-                    keyboardNumber = true,
-                    onValueChanged = { realPingConcurrency = it }
-                )
-                SettingsEditItem(
                     title = stringResource(R.string.title_pref_remove_invalid_max_delay),
                     value = removeInvalidMaxDelay,
                     keyboardNumber = true,
