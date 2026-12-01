@@ -165,6 +165,7 @@ fun SettingsScreen(
     var isBooted by rememberMmkvBool(AppConfig.PREF_IS_BOOTED, false)
     var delayTestUrl by rememberMmkvString(AppConfig.PREF_DELAY_TEST_URL, "")
     var realPingConcurrency by rememberMmkvString(AppConfig.PREF_REAL_PING_CONCURRENCY, "16")
+    var removeInvalidMaxDelay by rememberMmkvString(AppConfig.PREF_REMOVE_INVALID_MAX_DELAY, "0")
     var ipApiUrl by rememberMmkvString(AppConfig.PREF_IP_API_URL, "")
 
     val isVpn = mode == VPN
@@ -671,6 +672,24 @@ fun SettingsScreen(
                     keyboardNumber = true,
                     onValueChanged = { realPingConcurrency = it }
                 )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_real_ping_concurrency),
+                    value = realPingConcurrency,
+                    keyboardNumber = true,
+                    onValueChanged = { realPingConcurrency = it }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_remove_invalid_max_delay),
+                    value = removeInvalidMaxDelay,
+                    keyboardNumber = true,
+                    onValueChanged = { removeInvalidMaxDelay = it }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_ip_api_url),
+                    value = ipApiUrl,
+                    onValueChanged = { ipApiUrl = it }
+                )
+
                 SettingsEditItem(
                     title = stringResource(R.string.title_pref_ip_api_url),
                     value = ipApiUrl,
