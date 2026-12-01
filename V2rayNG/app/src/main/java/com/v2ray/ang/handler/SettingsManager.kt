@@ -404,6 +404,18 @@ object SettingsManager {
     }
 
     /**
+     * Get max delay (ms) threshold for removing invalid/slow servers.
+     * Returns 0 if disabled.
+     */
+    fun getRemoveInvalidMaxDelay(): Long {
+        return MmkvManager.decodeSettingsString(AppConfig.PREF_REMOVE_INVALID_MAX_DELAY)
+            ?.trim()
+            ?.toLongOrNull()
+            ?.coerceAtLeast(0L)
+            ?: 0L
+    }
+
+    /**
      * Retrieves the currently selected VPN interface address configuration.
      * This method reads the user's preference for VPN interface addressing and returns
      * the corresponding configuration containing IPv4 and IPv6 addresses.
