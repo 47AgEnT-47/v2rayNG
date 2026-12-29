@@ -35,9 +35,6 @@ import kotlin.random.Random
 
 object SettingsManager {
 
-    @Volatile
-    private var runtimeSocksPort: Int? = null
-
     fun initApp(context: Context) {
         ensureDefaultSettings()
         //ensureDefaultSubscription()
@@ -78,33 +75,33 @@ object SettingsManager {
      * Reset routing rulesets from presets.
      * @param context The application context.
      * @param type The routing preset type.
+     * @return The saved rules, including locked entries, or null on failure.
      */
-    fun resetRoutingRulesetsFromPresets(context: Context, type: RoutingType) {
-        val rulesetList = getPresetRoutingRulesets(context, type) ?: return
-        resetRoutingRulesetsCommon(rulesetList)
+    fun resetRoutingRulesetsFromPresets(context: Context, type: RoutingType): List<RulesetItem>? {
+        val rulesetList = getPresetRoutingRulesets(context, type) ?: return null
+        return resetRoutingRulesetsCommon(rulesetList)
     }
 
     /**
      * Reset routing rulesets.
      * @param content The content of the rulesets.
-     * @return True if successful, false otherwise.
+     * @return The saved rules, including locked entries, or null on failure.
      */
-    fun resetRoutingRulesets(content: String?): Boolean {
+    fun resetRoutingRulesets(content: String?): List<RulesetItem>? {
         if (content.isNullOrEmpty()) {
-            return false
+            return null
         }
 
         try {
             val rulesetList = JsonUtil.fromJsonSafe(content, Array<RulesetItem>::class.java)?.toMutableList()
             if (rulesetList.isNullOrEmpty()) {
-                return false
+                return null
             }
 
-            resetRoutingRulesetsCommon(rulesetList)
-            return true
+            return resetRoutingRulesetsCommon(rulesetList)
         } catch (e: Exception) {
             LogUtil.e(ANG_PACKAGE, "Failed to reset routing rulesets", e)
-            return false
+            return null
         }
     }
 
@@ -112,7 +109,7 @@ object SettingsManager {
      * Common method to reset routing rulesets.
      * @param rulesetList The list of rulesets.
      */
-    private fun resetRoutingRulesetsCommon(rulesetList: MutableList<RulesetItem>) {
+    private fun resetRoutingRulesetsCommon(rulesetList: MutableList<RulesetItem>): List<RulesetItem>? {
         val rulesetNew: MutableList<RulesetItem> = mutableListOf()
         MmkvManager.decodeRoutingRulesets()?.forEach { key ->
             if (key.locked == true) {
@@ -122,9 +119,8 @@ object SettingsManager {
 
         rulesetNew.addAll(rulesetList)
         rulesetNew.ensureUniqueIds()
-        MmkvManager.encodeRoutingRulesets(rulesetNew)
+        return if (MmkvManager.encodeRoutingRulesets(rulesetNew)) rulesetNew else null
     }
-
     /**
      * Get a routing ruleset by index.
      * @param index The index of the ruleset.
@@ -191,14 +187,14 @@ object SettingsManager {
         if (config.configType == EConfigType.CUSTOM) {
             val raw = MmkvManager.decodeServerRaw(guid) ?: return false
             val v2rayConfig = JsonUtil.fromJsonSafe(raw, V2rayConfig::class.java)
-            val exist = v2rayConfig?.routing?.rules?.filter { it.outboundTag == TAG_DIRECT }?.any {
+            val exist = v2rayConfig?.routing?.rules?.filter { it.process.isNullOrEmpty() && it.outboundTag == TAG_DIRECT }?.any {
                 it.domain?.contains(GEOSITE_PRIVATE) == true || it.ip?.contains(GEOIP_PRIVATE) == true
             }
             return exist == true
         }
 
         val rulesetItems = MmkvManager.decodeRoutingRulesets()
-        val exist = rulesetItems?.filter { it.enabled && it.outboundTag == TAG_DIRECT }?.any {
+        val exist = rulesetItems?.filter { it.appliesToAllApps && it.outboundTag == TAG_DIRECT }?.any {
             it.domain?.contains(GEOSITE_PRIVATE) == true || it.ip?.contains(GEOIP_PRIVATE) == true
         }
         return exist == true
@@ -254,7 +250,6 @@ object SettingsManager {
         )
         encodeSubscription(DEFAULT_SUBSCRIPTION_ID, defaultSub)
     }
-
     /**
      * Get the SOCKS port.
      * @return The SOCKS port.
@@ -262,7 +257,8 @@ object SettingsManager {
     fun getSocksPort(): Int {
         val port =
             if (IsDynamicSocksPort()) {
-                runtimeSocksPort ?: refreshRuntimeSocksPort()
+                val savedPort = MmkvManager.decodeSettingsInt(AppConfig.PREF_RUNTIME_SOCKS_PORT, 0)
+                if (savedPort in 10000..65535) savedPort else refreshRuntimeSocksPort()
             } else {
                 Utils.parseInt(MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_PORT), AppConfig.PORT_SOCKS.toInt())
             }
@@ -272,8 +268,9 @@ object SettingsManager {
     @Synchronized
     fun refreshRuntimeSocksPort(): Int? {
         if (IsDynamicSocksPort()) {
-            runtimeSocksPort = generateRandomSocksPort()
-            return runtimeSocksPort
+            val newPort = generateRandomSocksPort()
+            MmkvManager.encodeSettings(AppConfig.PREF_RUNTIME_SOCKS_PORT, newPort)
+            return newPort
         }
         return null
     }
@@ -379,7 +376,6 @@ object SettingsManager {
     internal fun parseDnsServers(raw: String, isValid: (String) -> Boolean): List<String> {
         return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() && isValid(it) }
     }
-
     /**
      * Get delay test URL.
      * @param second Whether to use the second URL.
@@ -564,13 +560,6 @@ object SettingsManager {
         MmkvManager.encodeSettings(migrationKey, true)
     }
 
-    /**
-     * Migrates server list from legacy KEY_ANG_CONFIGS to subscription-based storage.
-     * This method should be called once during app initialization after the storage structure change.
-     * Servers are grouped by their subscriptionId into respective subscription's serverList.
-     * Servers without subscription are moved to the default subscription.
-     * After migration, KEY_ANG_CONFIGS is removed.
-     */
     private fun migrateServerListToSubscriptions() {
         // Check if migration has already been done
         val migrationKey = "server_list_to_subscriptions_migrated"
@@ -609,16 +598,10 @@ object SettingsManager {
             MmkvManager.encodeServerList(serverGuids, subId)
         }
 
-
         // Mark migration as complete
         MmkvManager.encodeSettings(migrationKey, true)
     }
 
-    /**
-     * Ensures the default subscription exists for ungrouped servers.
-     * This subscription is used internally to store servers without a subscription.
-     * Made public for migration in SettingsManager.
-     */
     private fun ensureDefaultSubscription() {
         if (decodeSubscription(DEFAULT_SUBSCRIPTION_ID) == null) {
             val defaultSub = SubscriptionItem(
@@ -633,5 +616,4 @@ object SettingsManager {
             }
         }
     }
-
 }

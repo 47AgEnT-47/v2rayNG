@@ -26,7 +26,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,7 +114,8 @@ private fun FocusedActionLabel(visible: Boolean, label: String, color: Color, ga
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(gap))
-            Text(label, color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+            Text(
+                label, color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1,
                 modifier = Modifier.clearAndSetSemantics {})
         }
     }
@@ -125,19 +125,24 @@ private fun FocusedActionLabel(visible: Boolean, label: String, color: Color, ga
 internal fun TvTopBarSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
-    focusRequester: FocusRequester,
+    state: TvTextFieldState,
     clearFocusRequester: FocusRequester,
     focusOrder: List<FocusRequester>,
-    onMoveDown: () -> Boolean
+    onMoveDown: () -> Boolean,
+    onFocused: (FocusRequester) -> Unit = {}
 ) {
-    val state = rememberTvTextFieldState(focusRequester)
-    LaunchedEffect(state) { state.beginEditing() }
+    val focusRequester = state.passiveFocusRequester
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f).tvSearchFieldFocus(state, focusOrder, onMoveDown)) {
+        Box(Modifier
+            .weight(1f)
+            .onFocusChanged { if (it.hasFocus) onFocused(focusRequester) }
+            .tvSearchFieldFocus(state, focusOrder, onMoveDown)) {
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                modifier = Modifier.fillMaxWidth().tvTextFieldEditorFocus(state),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tvTextFieldEditorFocus(state),
                 readOnly = !state.isEditing,
                 singleLine = true,
                 textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
@@ -145,10 +150,10 @@ internal fun TvTopBarSearchField(
                     Text(stringResource(R.string.menu_item_search), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp)
                 },
                 interactionSource = state.interactionSource,
+                shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
+                    focusedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                     unfocusedContainerColor = Color.Transparent,
-                    focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent,
                     cursorColor = MaterialTheme.colorScheme.secondary,
                     selectionColors = TextSelectionColors(
@@ -164,7 +169,8 @@ internal fun TvTopBarSearchField(
                 icon = painterResource(android.R.drawable.ic_menu_close_clear_cancel),
                 label = stringResource(R.string.action_clear),
                 focusRequester = clearFocusRequester,
-                modifier = Modifier.dpadTopBarFocusNavigation(clearFocusRequester, focusOrder, onMoveDown),
+                modifier = Modifier.onFocusChanged { if (it.isFocused) onFocused(clearFocusRequester) }
+                    .dpadTopBarFocusNavigation(clearFocusRequester, focusOrder, onMoveDown),
                 onClick = {
                     onQueryChange("")
                     focusRequester.requestFocus()
