@@ -455,23 +455,43 @@ object MmkvManager {
      * @param guids The list of server GUIDs.
      * @param subscriptionId The subscription ID.
      */
-    fun removeServers(guids: List<String>, subscriptionId: String) {
+    fun removeServers(guids: Collection<String>, subscriptionId: String) {
         if (guids.isEmpty()) return
-        val subId = getSubscriptionId(subscriptionId)
-        val serverList = decodeServerList(subId)
-        if (serverList.removeAll(guids)) {
-            encodeServerList(serverList, subId)
-        }
-
-        val selectedServer = getSelectServer()
-        guids.forEach { guid ->
-            if (selectedServer == guid) {
+        val guidSet = if (guids is Set<String>) guids else guids.toHashSet()
+        withProfileIndexLock {
+            val subId = getSubscriptionId(subscriptionId)
+            val serverList = decodeServerList(subId)
+            if (serverList.removeAll(guidSet)) {
+                persistServerList(serverList, subId)
+            }
+            if (getSelectServer() in guidSet) {
                 mainStorage.remove(KEY_SELECTED_SERVER)
             }
-            profileFullStorage.remove(guid)
-            serverAffStorage.remove(guid)
-            serverRawStorage.remove(guid)
         }
+        removeProfilePayloads(guidSet)
+    }
+
+    fun removeServersBatch(guids: Collection<String>) {
+        if (guids.isEmpty()) return
+        val guidSet = if (guids is Set<String>) guids else guids.toHashSet()
+        val bySub = HashMap<String, MutableList<String>>()
+        guidSet.forEach { guid ->
+            val subId = getSubscriptionId(decodeServerConfig(guid)?.subscriptionId)
+            bySub.getOrPut(subId) { mutableListOf() }.add(guid)
+        }
+        withProfileIndexLock {
+            bySub.forEach { (subId, subGuids) ->
+                val subSet = subGuids.toHashSet()
+                val serverList = decodeServerList(subId)
+                if (serverList.removeAll(subSet)) {
+                    persistServerList(serverList, subId)
+                }
+            }
+            if (getSelectServer() in guidSet) {
+                mainStorage.remove(KEY_SELECTED_SERVER)
+            }
+        }
+        removeProfilePayloads(guidSet)
     }
 
     /**
@@ -558,14 +578,16 @@ object MmkvManager {
                 }
             }
         } else {
+            val invalidGuids = mutableListOf<String>()
             serverAffStorage.allKeys()?.forEach { key ->
                 decodeServerAffiliationInfo(key)?.let { aff ->
                     if (isInvalid(aff.testDelayMillis)) {
-                        removeServer(key)
-                        count++
+                        invalidGuids.add(key)
                     }
                 }
             }
+            removeServersBatch(invalidGuids)
+            count = invalidGuids.size
         }
         return count
     }

@@ -23,6 +23,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import android.os.SystemClock
 
 internal object RealPingExecutionLimiter {
     private val customConfigMutex = Mutex()
@@ -145,6 +147,7 @@ class RealPingWorkerService(
 
     private val runningCount = AtomicInteger(0)
     private val totalCount = AtomicInteger(0)
+    private val lastProgressEmitMs = AtomicLong(0L)
 
     fun start() {
         val jobs = guids.map { guid ->
@@ -162,7 +165,11 @@ class RealPingWorkerService(
                     val count = totalCount.decrementAndGet()
                     val left = runningCount.decrementAndGet()
                     if (scope.isActive) {
-                        onEvent(RealPingEvent.Progress("$left / $count"))
+                        val now = SystemClock.elapsedRealtime()
+                        val prev = lastProgressEmitMs.get()
+                        if (count == 0 || (now - prev >= 250L && lastProgressEmitMs.compareAndSet(prev, now))) {
+                            onEvent(RealPingEvent.Progress("$left / $count"))
+                        }
                     }
                 }
             }

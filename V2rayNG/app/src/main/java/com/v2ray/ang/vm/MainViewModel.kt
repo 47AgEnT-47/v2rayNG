@@ -712,7 +712,7 @@ class MainViewModel(
                             removeAllServer()
                         } else {
                             val guids = currentServers().map { it.guid }
-                            guids.forEach { removeServer(it) }
+                            MmkvManager.removeServersBatch(guids)
                             guids.size
                         }
                     viewModelScope.launch(ioDispatcher) {
@@ -743,7 +743,7 @@ class MainViewModel(
                             if (!seen.add(identity)) duplicates += server.guid
                         }
                     }
-                    duplicates.forEach { removeServer(it) }
+                    MmkvManager.removeServersBatch(duplicates)
                     setupGroupTab(forceRefresh = true)
                     toast(getString(R.string.title_del_duplicate_config_count, duplicates.size))
                 } catch (cancelled: CancellationException) {
@@ -780,9 +780,13 @@ class MainViewModel(
         val visibleServersOnly =
             uiState.value.selectedGroupId.isNotEmpty() || uiState.value.searchQuery.isNotBlank()
         return if (visibleServersOnly) {
-            currentServers().sumOf { server ->
-                removeInvalidServer(server.guid)
-            }
+            val maxDelay = SettingsManager.getRemoveInvalidMaxDelay()
+            val invalid = currentServers().filter { s ->
+                val d = s.testDelayMillis
+                d < 0L || (maxDelay > 0L && d > maxDelay)
+            }.map { it.guid }
+            MmkvManager.removeServersBatch(invalid)
+            invalid.size
         } else {
             removeInvalidServersInGroup("")
         }
