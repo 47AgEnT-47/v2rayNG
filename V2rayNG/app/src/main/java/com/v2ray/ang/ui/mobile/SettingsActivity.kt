@@ -159,6 +159,7 @@ fun SettingsScreen(
     var delayTestUrl by rememberMmkvString(AppConfig.PREF_DELAY_TEST_URL, "")
     var realPingConcurrency by rememberMmkvString(AppConfig.PREF_REAL_PING_CONCURRENCY, "16")
     var removeInvalidMaxDelay by rememberMmkvString(AppConfig.PREF_REMOVE_INVALID_MAX_DELAY, "0")
+    var realPingTimeout by rememberMmkvString(AppConfig.PREF_REAL_PING_TIMEOUT, "0")
     var ipApiUrl by rememberMmkvString(AppConfig.PREF_IP_API_URL, "")
     var autoRemoveInvalidAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)
     var autoSortAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)
@@ -633,6 +634,12 @@ fun SettingsScreen(
                     value = removeInvalidMaxDelay,
                     keyboardNumber = true,
                     onValueChanged = { removeInvalidMaxDelay = it }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_real_ping_timeout),
+                    value = realPingTimeout,
+                    keyboardNumber = true,
+                    onValueChanged = { realPingTimeout = it }
                 )
                 SettingsEditItem(
                     title = stringResource(R.string.title_pref_ip_api_url),
