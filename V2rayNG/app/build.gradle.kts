@@ -47,19 +47,9 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    
-    signingConfigs {
-        create("release") {
-            storeFile = file(providers.gradleProperty("RELEASE_STORE_FILE").get())
-            storePassword = providers.gradleProperty("RELEASE_STORE_PASSWORD").get()
-            keyAlias = providers.gradleProperty("RELEASE_KEY_ALIAS").get()
-            keyPassword = providers.gradleProperty("RELEASE_KEY_PASSWORD").get()
-        }
-    }
 
     buildTypes {
         release {
-            // Привязываем созданную конфигурацию подписи к релизной сборке
             signingConfig = signingConfigs.getByName("debug")
             
             isMinifyEnabled = false
