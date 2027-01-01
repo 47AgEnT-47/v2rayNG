@@ -60,7 +60,7 @@ android {
     buildTypes {
         release {
             // Привязываем созданную конфигурацию подписи к релизной сборке
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName("debug")
             
             isMinifyEnabled = false
             proguardFiles(
