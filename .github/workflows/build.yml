@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,36 +29,25 @@ jobs:
       uses: android-actions/setup-android@v4
       with:
         log-accepted-android-sdk-licenses: false
-        cmdline-tools-version: '14742923'
+        cmdline-tools-version: '15859902'
         packages: 'platforms;android-37.2 build-tools;37.0.0 platform-tools'
 
-    - name: Restore cached libhevtun
-      id: cache-libhevtun-restore
-      uses: actions/cache/restore@v6
+    - name: Cache libhevtun
+      id: cache-libhevtun
+      uses: actions/cache@v6
       with:
         path: ${{ github.workspace }}/libs
-        key: libhevtun-arm64-${{ runner.os }}-${{ env.NDK_VERSION }}-${{ hashFiles('.git/modules/hev-socks5-tunnel/HEAD') }}-${{ hashFiles('compile-hevtun.sh') }}
+        key: libhevtun-v3-arm64-${{ runner.os }}-${{ env.NDK_VERSION }}-${{ hashFiles('.git/modules/hev-socks5-tunnel/HEAD') }}-${{ hashFiles('compile-hevtun.sh') }}
 
-    - name: Install NDK
-      if: steps.cache-libhevtun-restore.outputs.cache-hit != 'true'
+    - name: Install NDK and Build libhevtun
+      if: steps.cache-libhevtun.outputs.cache-hit != 'true'
       run: |
         echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
           --channel=0 \
           --install "ndk;$NDK_VERSION"
-        echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> $GITHUB_ENV
-
-    - name: Build libhevtun
-      if: steps.cache-libhevtun-restore.outputs.cache-hit != 'true'
-      run: |
+        export NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
         sed -i 's/APP_ABI :=.*/APP_ABI := arm64-v8a/' hev-socks5-tunnel/jni/Application.mk || true
         bash compile-hevtun.sh
-    
-    - name: Save libhevtun
-      if: steps.cache-libhevtun-restore.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v6
-      with:
-        path: ${{ github.workspace }}/libs
-        key: libhevtun-arm64-${{ runner.os }}-${{ env.NDK_HOME }}-${{ hashFiles('.git/modules/hev-socks5-tunnel/HEAD') }}-${{ hashFiles('compile-hevtun.sh') }}
 
     - name: Copy libhevtun
       run: |
