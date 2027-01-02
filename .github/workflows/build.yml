@@ -25,7 +25,7 @@ jobs:
       with:
         log-accepted-android-sdk-licenses: false
         cmdline-tools-version: '14742923'
-        packages: 'platforms;android-37.1 build-tools;37.0.0 platform-tools'
+        packages: 'platforms;android-37.2 build-tools;37.0.0 platform-tools'
 
     - name: Install NDK
       run: |
@@ -83,12 +83,15 @@ jobs:
         distribution: 'temurin'
         java-version: '21'
 
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@v4
+
     - name: Build APK
       run: |
         cd ${{ github.workspace }}/V2rayNG
         echo "sdk.dir=${ANDROID_HOME}" > local.properties
         chmod 755 gradlew
-        ./gradlew assemblePlaystoreBenchmark -PabiFilter=arm64-v8a
+        ./gradlew assemblePlaystoreBenchmark -PabiFilter=arm64-v8a --build-cache
     
     - name: Upload arm64-v8a APK
       uses: actions/upload-artifact@v7
