@@ -93,7 +93,7 @@ jobs:
         cd ${{ github.workspace }}/V2rayNG
         echo "sdk.dir=${ANDROID_HOME}" > local.properties
         chmod 755 gradlew
-        ./gradlew assemblePlaystoreBenchmark -PabiFilter=arm64-v8a --build-cache
+        ./gradlew assembleFdroidRelease -PabiFilter=arm64-v8a --build-cache
     
     - name: Upload arm64-v8a APK
       uses: actions/upload-artifact@v7
