@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       NDK_VERSION: '30.0.16248370'
+      ORG_GRADLE_JVMARGS: '-Xmx8192m -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8'
+      ORG_GRADLE_OPTS: '-Dorg.gradle.parallel=true -Dorg.gradle.caching=true -Dorg.gradle.daemon=false -Dkotlin.daemon.jvm.options=-Xmx3072m'
 
     steps:
     - name: Checkout code
